@@ -1,0 +1,600 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta name="referrer" content="no-referrer">
+<title>AES Cipher</title>
+<style>
+* { box-sizing: border-box; }
+:root {
+  color-scheme: dark;
+  --bg:#0e1117; --panel:#161b25; --field:#0f141d; --line:#303950;
+  --text:#e9edf7; --muted:#9aa6bd; --accent:#a5b4fc; --accent-strong:#c7d0ff;
+  --ok:#66c79a; --bad:#ff9d9d; --bad-bg:#3a2226;
+}
+body {
+  margin:0; background:radial-gradient(1100px 700px at 50% -12%, #171d2b 0%, var(--bg) 62%) fixed, var(--bg);
+  color:var(--text); font:16px/1.5 system-ui,sans-serif; min-height:100vh; padding:clamp(16px,4vw,56px);
+}
+.container { max-width:860px; margin:auto; padding:clamp(20px,4vw,44px); background:var(--panel);
+  border:1px solid var(--line); border-radius:22px; box-shadow:0 18px 60px #0007; }
+.top { display:flex; align-items:flex-start; justify-content:space-between; gap:14px; }
+h1 { margin:0; font-size:clamp(26px,4vw,38px); letter-spacing:-.04em;
+  background:linear-gradient(92deg,#e9edf7, #a5b4fc); -webkit-background-clip:text; background-clip:text; color:transparent; }
+.subtitle { color:var(--muted); margin:4px 0 0; }
+.lock-btn { display:inline-flex; align-items:center; gap:8px; border:1px solid var(--line);
+  background:transparent; color:var(--muted); border-radius:9px; padding:9px 14px;
+  font:650 14px system-ui,sans-serif; cursor:pointer; transition:color .15s, border-color .15s; }
+.lock-btn:hover { color:var(--bad); border-color:#8a5560; }
+.lock-btn svg { width:14px; height:14px; }
+.offline { display:flex; align-items:center; gap:9px; color:var(--muted); font-size:13.5px; margin:14px 0 26px; }
+.offline::before { content:''; width:8px; height:8px; border-radius:50%; background:var(--ok);
+  box-shadow:0 0 10px var(--ok); flex:0 0 auto; }
+.input-group { margin:18px 0; }
+.field-head { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:8px; }
+.head-actions { display:flex; gap:8px; }
+label, .field-head > span { font-weight:650; }
+textarea, input { width:100%; padding:13px 15px; border:1px solid var(--line); border-radius:11px;
+  background:var(--field); color:var(--text); font:15px/1.5 ui-monospace,monospace; }
+textarea { min-height:150px; resize:vertical; }
+textarea:focus, input:focus, button:focus-visible, .dropzone:focus-visible, summary:focus-visible {
+  outline:2px solid var(--accent); outline-offset:3px; }
+button { border:1px solid var(--line); background:#232b3c; color:var(--text); border-radius:9px;
+  padding:10px 15px; font:650 14px system-ui,sans-serif; cursor:pointer; transition:background .15s, border-color .15s; }
+button:hover { background:#2d3750; }
+button.primary { background:var(--accent); color:#171d35; border-color:transparent; }
+button.primary:hover { background:var(--accent-strong); }
+button.small { padding:6px 11px; font-size:13px; font-weight:600; }
+.actions { display:flex; gap:10px; flex-wrap:wrap; margin:18px 0; }
+.key-length { color:var(--muted); font-size:13px; margin-top:6px; }
+.key-length.ok { color:var(--ok); font-weight:650; }
+.key-note { color:var(--muted); font-size:12.5px; margin-top:3px; }
+.tabs { display:flex; gap:6px; margin:22px 0 16px; }
+.tabs button { padding:8px 22px; border-radius:99px; background:transparent; color:var(--muted); font-weight:700; }
+.tabs button[aria-selected="true"] { background:var(--accent); color:#171d35; border-color:transparent; }
+.output-box { background:var(--field); border:1px solid var(--line); border-radius:11px; padding:13px 15px;
+  min-height:120px; font:15px/1.5 ui-monospace,monospace; white-space:pre-wrap; overflow-wrap:anywhere; }
+.dropzone { border:1.5px dashed var(--line); border-radius:14px; padding:38px 20px; text-align:center;
+  color:var(--muted); cursor:pointer; transition:border-color .15s, background .15s, color .15s; }
+.dropzone:hover, .dropzone.dragover { border-color:var(--accent); color:var(--text); background:#1b2231; }
+.dropzone svg { width:26px; height:26px; margin-bottom:6px; }
+.dz-title { font-weight:650; color:var(--text); }
+.dz-sub { font-size:13px; margin-top:2px; }
+.file-pill { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;
+  border:1px solid var(--line); border-radius:12px; padding:12px 14px; margin-top:14px;
+  font:14px/1.4 ui-monospace,monospace; }
+.file-info { display:flex; gap:10px; align-items:baseline; min-width:0; }
+#fileList .file-pill { margin-top:10px; }
+.file-info .fname { font-weight:700; overflow-wrap:anywhere; }
+.badge { font:700 11px system-ui,sans-serif; letter-spacing:.09em; text-transform:uppercase;
+  padding:3px 8px; border-radius:99px; border:1px solid var(--line); flex:0 0 auto; }
+.badge.encrypt { color:var(--accent); border-color:#414c72; }
+.badge.decrypt { color:var(--ok); border-color:#2c5c48; }
+.muted { color:var(--muted); }
+.status { min-height:22px; color:var(--muted); font-size:13.5px; margin-top:10px; }
+.status.ok { color:var(--ok); }
+.error { display:none; color:var(--bad); background:var(--bad-bg); padding:12px 14px; border-radius:10px; margin-top:12px; }
+details { border-top:1px solid var(--line); padding-top:14px; margin-top:20px; color:var(--muted); }
+summary { cursor:pointer; color:var(--text); font-weight:650; }
+details ol, details ul { padding-left:22px; }
+details li { margin:7px 0; }
+@media(max-width:520px) {
+  .actions button { flex:1 1 40%; }
+  #fileList .file-pill { flex-direction:column; align-items:stretch; }
+}
+</style>
+</head>
+<body>
+<main class="container">
+  <header class="top">
+    <div>
+      <h1>AES Cipher</h1>
+      <p class="subtitle">Encrypt text and files for email</p>
+    </div>
+    <button id="lockBtn" class="lock-btn" type="button" title="Wipe the key, text and file now">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+      Lock
+    </button>
+  </header>
+  <p class="offline">Runs offline &mdash; nothing you type leaves this page</p>
+
+  <section class="input-group">
+    <div class="field-head">
+      <label for="key">Key</label>
+      <span class="head-actions">
+        <button class="small" id="showKey" type="button" aria-pressed="false">Show key</button>
+        <button class="small" id="generateKeyBtn" type="button">Generate key</button>
+      </span>
+    </div>
+    <input type="password" id="key" placeholder="Paste the key from KeePassXC (64 hex characters)" autocomplete="off" spellcheck="false" autocapitalize="off">
+    <div class="key-length" id="keyLength">Key length: 0/64 hex characters</div>
+    <div class="key-note">Stays only on this page. Lock wipes it; nothing is saved to disk.</div>
+  </section>
+
+  <div class="tabs" role="tablist" aria-label="Mode">
+    <button id="tabText" role="tab" aria-selected="true" aria-controls="textPanel" type="button">Text</button>
+    <button id="tabFile" role="tab" aria-selected="false" aria-controls="filePanel" type="button">File</button>
+  </div>
+
+  <section id="textPanel" role="tabpanel" aria-labelledby="tabText" class="input-group">
+    <div class="field-head">
+      <label for="inputText">Input text</label>
+      <button class="small" id="pasteInput" type="button">Paste</button>
+    </div>
+    <textarea id="inputText" placeholder="Paste text to encrypt &mdash; or encrypted text to decrypt"></textarea>
+    <div class="actions">
+      <button class="primary" id="encryptTextBtn" type="button">Encrypt</button>
+      <button id="decryptTextBtn" type="button">Decrypt</button>
+    </div>
+    <div class="field-head">
+      <span id="outputLabel">Output</span>
+      <button class="small" id="copyOutput" type="button">Copy output</button>
+    </div>
+    <div id="output" class="output-box" role="region" aria-labelledby="outputLabel" tabindex="0"></div>
+  </section>
+
+  <section id="filePanel" role="tabpanel" aria-labelledby="tabFile" class="input-group" hidden>
+    <div class="dropzone" id="dropzone" role="button" tabindex="0" aria-label="Choose files to encrypt or decrypt">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4"/><path d="M7 9l5-5 5 5"/><path d="M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
+      <div class="dz-title">Drop files here</div>
+      <div class="dz-sub">or click to choose &mdash; several at once is fine; .aes files decrypt back to the originals</div>
+    </div>
+    <input type="file" id="fileInput" multiple hidden>
+    <div id="fileList"></div>
+    <div class="actions" id="fileActions" hidden>
+      <button class="primary" id="processFilesBtn" type="button">Encrypt / decrypt files</button>
+      <button id="clearFilesBtn" type="button">Remove all</button>
+    </div>
+  </section>
+
+  <div class="status" id="status" role="status" aria-live="polite"></div>
+  <div class="error" id="error" role="alert"></div>
+
+  <details>
+    <summary>How to use</summary>
+    <ol>
+      <li><b>Make the key once.</b> In KeePassXC open Tools &rarr; Password Generator, choose Hexadecimal, set the length to 64, and save the result as an entry (for example &ldquo;Email cipher key&rdquo;). Give everyone the key in person or by phone &mdash; never in the same email as an encrypted message.</li>
+      <li>Copy the key from KeePassXC and paste it into the Key field. It stays ready while you work. Lock, 10 minutes of inactivity, or closing the page wipes it; nothing is ever saved.</li>
+      <li><b>Text:</b> paste the text, press Encrypt, and copy the result into your email. <b>Files:</b> switch to the File tab, drop one file or several (a passport scan, a PDF), press Encrypt / decrypt files, and attach the downloaded .aes files to the email. Their random names are deliberate &mdash; the real name is sealed inside and returns by itself when the recipient decrypts, so nobody has to rename anything. Dropping several at once is fine; encrypted .aes files turn back into the originals.</li>
+      <li>To read something, paste the text (or drop the .aes file) and press Decrypt.</li>
+      <li>Press <b>Lock</b> when you are done. If the key is ever lost, everything encrypted with it is lost &mdash; keep it in KeePassXC.</li>
+    </ol>
+  </details>
+  <details>
+    <summary>Notes</summary>
+    <ul>
+      <li>This file is the whole program: no installation, no internet, no accounts. Copy it to a USB stick or to a new computer.</li>
+      <li>Do not store the key inside this file or anywhere except KeePassXC &mdash; the file gets shared; the key must not.</li>
+      <li>Messages are sealed with AES-256-GCM: a fresh random nonce per message, and a tag that detects any alteration. The same key safely protects many messages.</li>
+      <li>Each .aes file gets a random name and the original file name is sealed inside it &mdash; an email provider sees only opaque, randomly named attachments, roughly the size of the originals, and the real name returns automatically on decrypt. When several files are processed at once, the browser may ask once for permission to save multiple files; that is normal.</li>
+      <li>Keep the tool for short, sensitive material (bank details, passport information, scans). For backing up whole disks use VeraCrypt; this is for email.</li>
+    </ul>
+  </details>
+</main>
+
+<script>
+'use strict';
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const IDLE_MS = 10 * 60 * 1000;   // auto-lock after 10 idle minutes
+  const TEXT_LIMIT = 5 * 1024 * 1024;   // 5 MB of pasted text
+  const FILE_LIMIT = 100 * 1024 * 1024; // 100 MB per file
+  let chosenFiles = [];              // queued files: [{ file, kind }]
+  let lastActivity = Date.now();
+
+  /* ---------- status, errors ---------- */
+  function setStatus(text, ok) {
+    const el = $('status');
+    el.textContent = text;
+    el.classList.toggle('ok', ok === true);
+  }
+  function showError(message) {
+    const el = $('error');
+    el.textContent = message;
+    el.style.display = 'block';
+  }
+  function hideError() { $('error').style.display = 'none'; }
+  function startOp() {                 // every operation starts clean
+    hideError();
+    $('output').textContent = '';
+  }
+
+  /* ---------- auto-lock ---------- */
+  ['keydown', 'pointerdown', 'wheel', 'touchstart'].forEach(function (ev) {
+    document.addEventListener(ev, function () { lastActivity = Date.now(); }, { passive: true });
+  });
+  setInterval(function () {
+    if (Date.now() - lastActivity < IDLE_MS) return;
+    if (!anythingToWipe()) return;
+    wipeAll();
+    setStatus('Auto-locked after 10 minutes of inactivity.');
+  }, 15000);
+  function anythingToWipe() {
+    return Boolean($('key').value || $('inputText').value || $('output').textContent || chosenFiles.length > 0);
+  }
+
+  /* ---------- key handling ---------- */
+  function normalizedKey() { return $('key').value.replace(/\s+/g, ''); }
+  function updateKeyHint() {
+    const k = normalizedKey();
+    const ok = /^[0-9a-fA-F]{64}$/.test(k);
+    $('keyLength').textContent = ok ? '256-bit key ready' : 'Key length: ' + k.length + '/64 hex characters';
+    $('keyLength').classList.toggle('ok', ok);
+  }
+  function getKeyBytes() {
+    const k = normalizedKey();
+    if (!k) { showError('Paste the encryption key first (copy it from KeePassXC).'); return null; }
+    if (!/^[0-9a-fA-F]+$/.test(k)) { showError('The key must contain only hexadecimal characters (0-9, a-f).'); return null; }
+    if (k.length !== 64) { showError('The key must be exactly 64 hex characters (256-bit). This one has ' + k.length + '.'); return null; }
+    const bytes = new Uint8Array(32);
+    for (let i = 0; i < 32; i++) bytes[i] = parseInt(k.slice(i * 2, i * 2 + 2), 16);
+    return bytes;
+  }
+  function generateKey() {
+    const bytes = crypto.getRandomValues(new Uint8Array(32));
+    let hex = '';
+    for (let i = 0; i < bytes.length; i++) hex += bytes[i].toString(16).padStart(2, '0');
+    $('key').value = hex;
+    updateKeyHint();
+    setStatus('Key generated. Store it in KeePassXC now and share it in person \u2014 never by email.', true);
+  }
+  function importKey(bytes) {
+    return crypto.subtle.importKey('raw', bytes, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
+  }
+  function ensureCrypto() {
+    if (!globalThis.crypto || !crypto.subtle) {
+      showError('Web Crypto is unavailable here. Open this file directly from your computer (double-click it) or from an HTTPS address; it cannot run from a plain http:// page.');
+      return false;
+    }
+    return true;
+  }
+
+  /* ---------- encoding helpers ---------- */
+  function toBase64(bytes) {
+    let binary = '';
+    for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+    return btoa(binary);
+  }
+  function fromBase64(b64) {          // returns Uint8Array or null
+    const cleaned = b64.replace(/\s+/g, '');
+    let binary;
+    try { binary = atob(cleaned); } catch (e) { return null; }
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    return bytes;
+  }
+  function wrap64(b64) {
+    const lines = [];
+    for (let i = 0; i < b64.length; i += 64) lines.push(b64.slice(i, i + 64));
+    return lines.join('\n');
+  }
+  function fmtSize(n) {
+    if (n < 1024) return n + ' B';
+    if (n < 1048576) return (n / 1024).toFixed(1) + ' KB';
+    if (n < 1073741824) return (n / 1048576).toFixed(1) + ' MB';
+    return (n / 1073741824).toFixed(2) + ' GB';
+  }
+  function safeFilename(raw) {
+    let n = String(raw).split(/[\\\/]/).pop().trim();
+    n = n.replace(/[\u0000-\u001f\u007f]/g, '').replace(/^\.+/, '');
+    if (n.length > 128) n = n.slice(0, 128);
+    return n || 'decrypted-file';
+  }
+  function randomOuterName() {   // random on purpose: the attachment name must not hint at the content
+    const b = crypto.getRandomValues(new Uint8Array(8));
+    let hex = '';
+    for (let i = 0; i < b.length; i++) hex += b[i].toString(16).padStart(2, '0');
+    return hex + '.aes';
+  }
+  function downloadBlob(name, bytes) {
+    const blob = new Blob([bytes], { type: 'application/octet-stream' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+  }
+
+  /* ---------- text: encrypt / decrypt (format v1) ---------- */
+  async function encryptText() {
+    startOp();
+    const inputText = $('inputText').value;
+    if (!inputText) { showError('There is no text to encrypt.'); return; }
+    if (!ensureCrypto()) return;
+    if (inputText.length > TEXT_LIMIT) { showError('This text is too large for this tool (limit 5 MB).'); return; }
+    const keyBytes = getKeyBytes();
+    if (!keyBytes) return;
+    try {
+      const aesKey = await importKey(keyBytes);
+      const data = new TextEncoder().encode(inputText);
+      const iv = crypto.getRandomValues(new Uint8Array(12));
+      const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, aesKey, data));
+      const packet = new Uint8Array(1 + 12 + ct.length);   // v1: version || nonce || ciphertext+tag
+      packet[0] = 1;
+      packet.set(iv, 1);
+      packet.set(ct, 13);
+      $('output').textContent = wrap64(toBase64(packet));
+      $('inputText').value = '';
+      setStatus('Encrypted. Copy the result into your email.', true);
+    } catch (e) {
+      showError('Encryption failed: ' + (e && e.message ? e.message : e));
+    }
+  }
+
+  async function decryptText() {
+    startOp();
+    const raw = $('inputText').value;
+    if (!raw) { showError('There is no text to decrypt.'); return; }
+    if (!ensureCrypto()) return;
+    const keyBytes = getKeyBytes();
+    if (!keyBytes) return;
+    const packet = fromBase64(raw);
+    if (!packet) { showError('This is not valid encrypted text \u2014 copy the whole block from the email.'); return; }
+    if (packet[0] !== 1) { showError('This does not look like a message made by this tool.'); return; }
+    if (packet.length < 1 + 12 + 16) { showError('The message is too short to be valid.'); return; }
+    try {
+      const iv = packet.slice(1, 13);
+      const ct = packet.slice(13);
+      const aesKey = await importKey(keyBytes);
+      const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: iv }, aesKey, ct);
+      let text;
+      try { text = new TextDecoder('utf-8', { fatal: true }).decode(plain); }
+      catch (e) { showError('Decryption failed: the key does not match this message.'); return; }
+      $('output').textContent = text;
+      $('inputText').value = '';
+      setStatus('Decrypted. Copy the text where you need it.', true);
+    } catch (e) {
+      showError('Decryption failed: wrong key, or the text was altered on its way.');
+    }
+  }
+
+  /* ---------- files: encrypt / decrypt (.aes, format v2) ---------- */
+  const MAGIC = [0x41, 0x45, 0x53, 0x31]; // "AES1"
+  const FILE_VERSION = 2;
+
+  /* v2 layout: "AES1" || version || nonce(12) || ciphertext+tag over  nameLen(2) || name || content,
+     with the 5 header bytes authenticated as AAD. The file name is sealed inside the
+     ciphertext, so an email provider sees only an opaque blob, never "passport_scan.jpg". */
+
+  async function peekKind(file) {   // "AES1" at byte 0 => decrypt; anything else => encrypt
+    try {
+      const head = new Uint8Array(await file.slice(0, 4).arrayBuffer());
+      const isAes = head.length === 4 && head[0] === MAGIC[0] && head[1] === MAGIC[1] &&
+        head[2] === MAGIC[2] && head[3] === MAGIC[3];
+      return isAes ? 'decrypt' : 'encrypt';
+    } catch (e) { return 'encrypt'; }
+  }
+
+  async function addFiles(files) {
+    hideError();
+    for (const file of files) {
+      const kind = await peekKind(file);
+      chosenFiles.push({ file: file, kind: kind });
+    }
+    renderFileList();
+    setStatus(chosenFiles.length + (chosenFiles.length === 1 ? ' file ready' : ' files ready') +
+      ' \u2014 press Encrypt / decrypt files.');
+  }
+
+  function renderFileList() {
+    const list = $('fileList');
+    list.textContent = '';
+    chosenFiles.forEach(function (entry, i) {
+      const row = document.createElement('div');
+      row.className = 'file-pill';
+      const info = document.createElement('div');
+      info.className = 'file-info';
+      const badge = document.createElement('span');
+      badge.className = 'badge ' + entry.kind;
+      badge.textContent = entry.kind;
+      const name = document.createElement('span');
+      name.className = 'fname';
+      name.textContent = entry.file.name;
+      const size = document.createElement('span');
+      size.className = 'muted';
+      size.textContent = fmtSize(entry.file.size);
+      info.appendChild(badge);
+      info.appendChild(name);
+      info.appendChild(size);
+      const remove = document.createElement('button');
+      remove.className = 'small';
+      remove.type = 'button';
+      remove.textContent = 'Remove';
+      remove.addEventListener('click', function () {
+        chosenFiles.splice(i, 1);
+        renderFileList();
+      });
+      row.appendChild(info);
+      row.appendChild(remove);
+      list.appendChild(row);
+    });
+    $('fileActions').hidden = chosenFiles.length === 0;
+  }
+
+  function clearFiles() {
+    chosenFiles = [];
+    $('fileInput').value = '';
+    renderFileList();
+  }
+
+  async function processFiles() {
+    startOp();
+    if (chosenFiles.length === 0) { showError('Choose files first \u2014 drop them on the box or click it.'); return; }
+    if (!ensureCrypto()) return;
+    const keyBytes = getKeyBytes();
+    if (!keyBytes) return;
+    const aesKey = await importKey(keyBytes);
+    const total = chosenFiles.length;
+    const failures = [];
+    const kept = [];
+    let encrypted = 0;
+    let decrypted = 0;
+    for (let i = 0; i < total; i++) {
+      const entry = chosenFiles[i];
+      setStatus('Processing ' + (i + 1) + ' of ' + total + ': ' + entry.file.name);
+      try {
+        if (entry.file.size > FILE_LIMIT) throw new Error('too large \u2014 the limit is 100 MB per file');
+        if (entry.kind === 'decrypt') { await decryptOne(entry.file, aesKey); decrypted++; }
+        else { await encryptOne(entry.file, aesKey); encrypted++; }
+      } catch (e) {
+        failures.push('"' + entry.file.name + '" \u2014 ' + (e && e.message ? e.message : e));
+        kept.push(entry);
+      }
+    }
+    chosenFiles = kept;
+    renderFileList();
+    if (failures.length > 0) {
+      showError(failures.length + ' of ' + total + ' files failed: ' + failures.join(' ; ') +
+        '. The failed files are still in the list.');
+      setStatus('Done with ' + (total - failures.length) + ' of ' + total + ' files. Fix the key or remove the bad ones, then try again.');
+    } else {
+      setStatus('Done \u2014 encrypted ' + encrypted + (encrypted === 1 ? ' file' : ' files') + ', decrypted ' +
+        decrypted + (decrypted === 1 ? ' file' : ' files') + '. They are in your downloads.' +
+        (encrypted > 0 ? ' Encrypted files use random names \u2014 the real name is sealed inside.' : ''), true);
+    }
+  }
+
+  async function encryptOne(file, aesKey) {
+    const data = new Uint8Array(await file.arrayBuffer());
+    const nameCapped = Array.from(file.name).slice(0, 120).join('');   // code-point-safe cap
+    const nameBytes = new TextEncoder().encode(nameCapped);
+    const plain = new Uint8Array(2 + nameBytes.length + data.length); // nameLen || name || content
+    plain[0] = (nameBytes.length >> 8) & 0xff;
+    plain[1] = nameBytes.length & 0xff;
+    plain.set(nameBytes, 2);
+    plain.set(data, 2 + nameBytes.length);
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const header = new Uint8Array([MAGIC[0], MAGIC[1], MAGIC[2], MAGIC[3], FILE_VERSION]);
+    const ct = new Uint8Array(await crypto.subtle.encrypt(
+      { name: 'AES-GCM', iv: iv, additionalData: header }, aesKey, plain));
+    const out = new Uint8Array(header.length + 12 + ct.length);
+    out.set(header, 0);
+    out.set(iv, header.length);
+    out.set(ct, header.length + 12);
+    downloadBlob(randomOuterName(), out);   // outer name random; the real name is sealed inside
+  }
+
+  async function decryptOne(file, aesKey) {
+    const buf = new Uint8Array(await file.arrayBuffer());
+    if (buf.length < 5 + 12 + 16 + 2) throw new Error('the file is too short to be one of ours');
+    if (buf[0] !== MAGIC[0] || buf[1] !== MAGIC[1] || buf[2] !== MAGIC[2] || buf[3] !== MAGIC[3]) {
+      throw new Error('not a file encrypted by this tool');
+    }
+    if (buf[4] === 1) throw new Error('made by an older version of this tool \u2014 ask for a fresh copy');
+    if (buf[4] !== FILE_VERSION) throw new Error('unknown file version ' + buf[4]);
+    let plain;
+    try {
+      plain = new Uint8Array(await crypto.subtle.decrypt(
+        { name: 'AES-GCM', iv: buf.slice(5, 17), additionalData: buf.slice(0, 5) }, aesKey, buf.slice(17)));
+    } catch (e) {
+      throw new Error('wrong key, or the file was altered');
+    }
+    const nameLen = (plain[0] << 8) | plain[1];
+    if (nameLen > plain.length - 2) throw new Error('broken header');
+    let name;
+    try { name = new TextDecoder('utf-8', { fatal: true }).decode(plain.subarray(2, 2 + nameLen)); }
+    catch (e) { throw new Error('broken header'); }
+    downloadBlob(safeFilename(name), plain.subarray(2 + nameLen));
+  }
+
+  /* ---------- file picking ---------- */
+  $('dropzone').addEventListener('click', function () { $('fileInput').click(); });
+  $('dropzone').addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('fileInput').click(); }
+  });
+  ['dragenter', 'dragover'].forEach(function (ev) {
+    $('dropzone').addEventListener(ev, function (e) { e.preventDefault(); $('dropzone').classList.add('dragover'); });
+  });
+  ['dragleave', 'drop'].forEach(function (ev) {
+    $('dropzone').addEventListener(ev, function (e) { e.preventDefault(); $('dropzone').classList.remove('dragover'); });
+  });
+  $('dropzone').addEventListener('drop', function (e) {
+    if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+      addFiles(e.dataTransfer.files);
+    } else {
+      setStatus('That did not contain a file. Try dropping the file itself.');
+    }
+  });
+  $('fileInput').addEventListener('change', function () {
+    if (this.files && this.files.length > 0) addFiles(this.files);
+  });
+  $('processFilesBtn').addEventListener('click', processFiles);
+  $('clearFilesBtn').addEventListener('click', clearFiles);
+
+  /* ---------- tabs ---------- */
+  function setMode(mode) {
+    $('tabText').setAttribute('aria-selected', String(mode === 'text'));
+    $('tabFile').setAttribute('aria-selected', String(mode === 'file'));
+    $('textPanel').hidden = mode !== 'text';
+    $('filePanel').hidden = mode !== 'file';
+  }
+  $('tabText').addEventListener('click', function () { setMode('text'); });
+  $('tabFile').addEventListener('click', function () { setMode('file'); });
+
+  /* ---------- lock / wipe ---------- */
+  function resetShowKey() {
+    $('key').type = 'password';
+    $('showKey').textContent = 'Show key';
+    $('showKey').setAttribute('aria-pressed', 'false');
+  }
+  function wipeAll() {
+    $('key').value = '';
+    $('inputText').value = '';
+    $('output').textContent = '';
+    clearFiles();
+    resetShowKey();
+    updateKeyHint();
+  }
+  $('lockBtn').addEventListener('click', function () {
+    wipeAll();
+    setStatus('Locked. Key, text and file wiped.');
+  });
+
+  /* ---------- small controls ---------- */
+  $('showKey').addEventListener('click', function () {
+    const visible = $('key').type === 'password';
+    $('key').type = visible ? 'text' : 'password';
+    this.textContent = visible ? 'Hide key' : 'Show key';
+    this.setAttribute('aria-pressed', String(visible));
+  });
+  $('generateKeyBtn').addEventListener('click', generateKey);
+  $('key').addEventListener('input', updateKeyHint);
+  $('encryptTextBtn').addEventListener('click', encryptText);
+  $('decryptTextBtn').addEventListener('click', decryptText);
+
+  $('pasteInput').addEventListener('click', async function () {
+    try {
+      const value = await navigator.clipboard.readText();
+      $('inputText').value = value;
+      setStatus('Input pasted.');
+    } catch (e) {
+      setStatus('Clipboard unavailable. Paste directly into the input field.');
+      $('inputText').focus();
+    }
+  });
+  $('copyOutput').addEventListener('click', async function () {
+    const output = $('output');
+    if (!output.textContent) { setStatus('There is no output to copy yet.'); return; }
+    try {
+      await navigator.clipboard.writeText(output.textContent);
+      setStatus('Output copied \u2014 paste it into the email.', true);
+    } catch (e) {
+      const range = document.createRange();
+      range.selectNodeContents(output);
+      const selection = window.getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+      setStatus('Output selected \u2014 use your copy shortcut.');
+    }
+  });
+
+  updateKeyHint();
+})();
+</script>
+</body>
+</html>
